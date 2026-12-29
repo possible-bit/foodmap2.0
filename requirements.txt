@@ -1,0 +1,8 @@
+streamlit>=1.40,<2
+pandas>=2.2,<3
+folium>=0.18,<1
+streamlit-folium>=0.23,<1
+supabase>=2.10,<3
+requests>=2.32,<3
+Pillow>=11,<13
+streamlit-geolocation>=0.0.10,<1
