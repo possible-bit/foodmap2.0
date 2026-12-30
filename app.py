@@ -112,37 +112,38 @@ if logout_action.button('登出', key='logout_top', use_container_width=True):
 CATEGORIES = ['中餐', '西餐', '臺菜', '川菜', '日式', '韓式', '義式', '火鍋', '燒肉', '甜點', '咖啡廳']
 
 
-def editor(row, reset_after_save=False):
+def editor(row, reset_after_save=False, entry_status=None):
     dates_key = 'visit_dates_' + row['id']
     if dates_key not in st.session_state:
         st.session_state[dates_key] = list(row.get('visit_dates') or ([row['visit_date']] if row.get('visit_date') else []))
-    date_label, date_add, date_header_space = st.columns([2, 2, 6], vertical_alignment='center')
-    date_label.markdown('**用餐日期**')
-    with date_add.popover('＋ 新增日期', use_container_width=True):
-        picked_date = st.date_input('選擇用餐日期', date.today(), key='pick_date_' + row['id'])
-        if st.button('新增', key='add_date_' + row['id'], type='primary'):
-            value = picked_date.isoformat()
-            if value not in st.session_state[dates_key]:
-                st.session_state[dates_key] = sorted(st.session_state[dates_key] + [value])
-                st.rerun()
-            else:
-                st.info('此日期已在紀錄中。')
-    recorded_dates = st.session_state[dates_key]
-    if not recorded_dates:
-        st.caption('還沒有用餐日期，點右側「＋ 新增日期」記下第一次造訪。')
-    for start in range(0, len(recorded_dates), 4):
-        date_cards = st.columns(4)
-        for card, recorded_date in zip(date_cards, recorded_dates[start:start + 4]):
-            with card, st.container(border=True):
-                date_text, date_remove = st.columns([3, 1], vertical_alignment='center')
-                date_text.markdown('📅 **' + recorded_date.replace('-', ' / ') + '**')
-                if date_remove.button('−', key=f'remove_date_{row["id"]}_{recorded_date}', help='刪除此用餐日期'):
-                    st.session_state[dates_key] = [d for d in recorded_dates if d != recorded_date]
+    if entry_status != 'WISHLIST':
+        date_label, date_add, date_header_space = st.columns([2, 2, 6], vertical_alignment='center')
+        date_label.markdown('**用餐日期**')
+        with date_add.popover('＋ 新增日期', use_container_width=True):
+            picked_date = st.date_input('選擇用餐日期', date.today(), key='pick_date_' + row['id'])
+            if st.button('新增', key='add_date_' + row['id'], type='primary'):
+                value = picked_date.isoformat()
+                if value not in st.session_state[dates_key]:
+                    st.session_state[dates_key] = sorted(st.session_state[dates_key] + [value])
                     st.rerun()
-    st.caption('日期變更會在按下「儲存紀錄」後生效。')
+                else:
+                    st.info('此日期已在紀錄中。')
+        recorded_dates = st.session_state[dates_key]
+        if not recorded_dates:
+            st.caption('還沒有用餐日期，點右側「＋ 新增日期」記下第一次造訪。')
+        for start in range(0, len(recorded_dates), 4):
+            date_cards = st.columns(4)
+            for card, recorded_date in zip(date_cards, recorded_dates[start:start + 4]):
+                with card, st.container(border=True):
+                    date_text, date_remove = st.columns([3, 1], vertical_alignment='center')
+                    date_text.markdown('📅 **' + recorded_date.replace('-', ' / ') + '**')
+                    if date_remove.button('−', key=f'remove_date_{row["id"]}_{recorded_date}', help='刪除此用餐日期'):
+                        st.session_state[dates_key] = [d for d in recorded_dates if d != recorded_date]
+                        st.rerun()
+        st.caption('日期變更會在按下「儲存紀錄」後生效。')
     with st.form('edit_' + row['id']):
         st.markdown('#### 店家資訊')
-        visited = st.checkbox('已造訪', value=row.get('status') == 'VISITED')
+        visited = entry_status == 'VISITED' if entry_status else st.checkbox('已造訪', value=row.get('status') == 'VISITED')
         name_column, category_column = st.columns([3, 2], gap='large')
         name = name_column.text_input('餐廳名稱', row.get('name', ''))
         categories = category_column.multiselect('料理分類', sorted(set(CATEGORIES + row.get('categories', []))), row.get('categories', []))
@@ -150,11 +151,11 @@ def editor(row, reset_after_save=False):
         st.divider()
         rating_column, review_column = st.columns([1, 2], gap='large')
         with rating_column:
-            st.markdown('#### 我的評分')
-            rating = st.slider('個人評分（已造訪適用）', 1.0, 5.0, float(row.get('rating') or 3), 0.5)
+            st.markdown('#### 想吃收藏' if entry_status == 'WISHLIST' else '#### 我的評分')
+            rating = st.slider('個人評分', 1.0, 5.0, float(row.get('rating') or 3), 0.5) if entry_status != 'WISHLIST' else None
         with review_column:
-            st.markdown('#### 這次的味道')
-            review = st.text_area('心得與回憶', row.get('review', ''), height=140)
+            st.markdown('#### 留給下次的靈感' if entry_status == 'WISHLIST' else '#### 這次的味道')
+            review = st.text_area('想吃原因（選填）' if entry_status == 'WISHLIST' else '心得與回憶', row.get('review', ''), height=140)
         lat = str(row['lat']) if row.get('lat') is not None else ''
         lng = str(row['lng']) if row.get('lng') is not None else ''
         st.divider()
@@ -207,13 +208,15 @@ try:
     st.sidebar.caption('把值得記住的味道，留在這裡。')
     st.sidebar.caption('展示模式')
     if st.session_state.pop('return_to_diary', False):
-        st.session_state['main_navigation'] = '美食日記'
+        st.session_state['main_navigation'] = '我的餐廳'
         st.success('店家紀錄已儲存。')
-    page = st.sidebar.radio('探索你的食光', ['美食日記', '願望清單', '足跡地圖', '新增店家'], index=0, key='main_navigation',
-                            format_func=lambda name: {'新增店家': '＋  新增店家', '美食日記': '▦  美食日記', '願望清單': '♡  願望清單', '足跡地圖': '⌖  足跡地圖'}[name])
+    if st.session_state.get('main_navigation') not in ('我的餐廳', '新增店家'):
+        st.session_state['main_navigation'] = '我的餐廳'
+    page = st.sidebar.radio('探索你的食光', ['我的餐廳', '新增店家'], key='main_navigation',
+                            format_func=lambda name: '＋ 新增店家' if name == '新增店家' else '▦ 我的餐廳')
     st.sidebar.divider()
     editing = next((r for r in rows if r['id'] == st.session_state.get('editing_id')), None)
-    if editing and page in ('美食日記', '願望清單'):
+    if editing and page == '我的餐廳':
         if st.button('← 返回列表'):
             st.session_state.pop('editing_id', None)
             st.rerun()
@@ -234,17 +237,22 @@ try:
                 st.session_state.pop('delete_requested_id', None)
                 st.rerun()
         st.stop()
-    st.subheader({'美食日記': '我的美食收藏', '願望清單': '下一站，想吃這間', '足跡地圖': '我的美食足跡', '新增店家': '記下一間好店'}[page])
+    st.subheader('我的餐廳' if page == '我的餐廳' else '記下一間好店')
     if page == '新增店家':
+        entry_mode = st.radio('新增方式', ['新增用餐紀錄', '加入願望清單'], horizontal=True, key='new_entry_mode')
+        entry_status = 'VISITED' if entry_mode == '新增用餐紀錄' else 'WISHLIST'
         if st.session_state.pop('entry_saved', False):
             st.success('餐廳已儲存，可以開始新增下一間。')
         st.subheader('📍 從附近開始找餐廳')
         if streamlit_geolocation is not None:
             st.caption('按下定位按鈕並允許瀏覽器存取位置；定位僅用於本次附近搜尋，不會存入日記。')
+        else:
+            st.info('定位功能暫時無法使用；目前只能搜尋指定店名或地區，並非附近餐廳。')
         position = streamlit_geolocation() if streamlit_geolocation else None
         location = None
         if position and position.get('latitude') is not None and position.get('longitude') is not None:
-            location = (position['latitude'], position['longitude'])
+            st.session_state['search_location'] = (position['latitude'], position['longitude'])
+        location = st.session_state.get('search_location')
         if location:
             st.success('已取得目前位置，搜尋將優先顯示附近餐廳。')
         elif streamlit_geolocation is not None:
@@ -259,6 +267,8 @@ try:
             else:
                 st.session_state.results = search_places(st.secrets['GOOGLE_PLACES_API_KEY'], query.strip() or '餐廳', location, radius * 1000)
         results = st.session_state.get('results', [])
+        if 'results' in st.session_state:
+            st.caption(f'已搜尋到 {len(results)} 間餐廳')
         points = [p for p in results if p.get('lat') is not None and p.get('lng') is not None]
         if points:
             st.subheader('搜尋結果地圖')
@@ -304,24 +314,44 @@ try:
                     st.markdown(f"照片來源：[{author.get('displayName', 'Google Maps')}]({author.get('uri') or maps_url(st.session_state.draft)})")
             else:
                 st.caption('Google 未提供照片或照片暫時無法載入。')
-        editor(st.session_state.draft, reset_after_save=True)
+        editor(st.session_state.draft, reset_after_save=True, entry_status=entry_status)
     else:
-        keyword = st.sidebar.text_input('搜尋店名、地址、心得')
-        tags = st.sidebar.multiselect('料理分類', sorted(set(t for r in rows for t in r['categories'])))
-        minimum = st.sidebar.slider('最低個人評分', 1.0, 5.0, 1.0, 0.5)
-        order = st.sidebar.selectbox('排序', ['日期新到舊', '日期舊到新', '評分高到低'])
+        keyword = st.text_input('搜尋我的餐廳', placeholder='搜尋店名、地址或心得', key='collection_search')
+        status_column, view_column = st.columns([3, 2])
+        status_filter = status_column.radio('餐廳狀態', ['全部', '已造訪', '想吃清單'], horizontal=True)
+        view = view_column.radio('檢視方式', ['卡片', '地圖'], horizontal=True)
+        tag_column, rating_column, order_column = st.columns([2, 1, 1])
+        tags = tag_column.multiselect('料理分類', sorted(set(t for r in rows for t in r['categories'])),
+                                      format_func=lambda t: f"{t} ({sum(t in r['categories'] for r in rows)})")
+        minimum = rating_column.selectbox('最低個人評分', [1.0, 2.0, 3.0, 4.0, 4.5, 5.0])
+        order = order_column.selectbox('排序', ['日期新到舊', '日期舊到新', '評分高到低'])
         selected = [r for r in rows if keyword.casefold() in ' '.join(str(r.get(k) or '') for k in ['name', 'address', 'review']).casefold()
                     and (not tags or set(tags) & set(r['categories'])) and (r['status'] == 'WISHLIST' or float(r['rating']) >= minimum)]
-        if page == '足跡地圖':
-            layer = st.radio('顯示狀態', ['全部', '已造訪', '願望清單'], horizontal=True)
-            points = [r for r in selected if r.get('lat') is not None and r.get('lng') is not None
-                      and (layer == '全部' or r['status'] == ('VISITED' if layer == '已造訪' else 'WISHLIST'))]
+        selected = [r for r in selected if status_filter == '全部' or r['status'] == ('VISITED' if status_filter == '已造訪' else 'WISHLIST')]
+        if view == '地圖':
+            points = [r for r in selected if r.get('lat') is not None and r.get('lng') is not None]
             m = folium.Map(location=[23.7, 120.7], zoom_start=7, tiles='OpenStreetMap',
                            control_scale=True, min_zoom=7, max_bounds=True,
                            min_lat=21.7, max_lat=25.5, min_lon=119.2, max_lon=122.3,
                            max_bounds_viscosity=1.0)
             for r in points:
-                popup = f"<b>{html.escape(r['name'])}</b><p>{html.escape((r.get('review') or r.get('wishlist_note') or '')[:120])}</p><a href='{html.escape(maps_url(r), quote=True)}' target='_blank' rel='noopener'>Google Maps</a>"
+                visited = r['status'] == 'VISITED'
+                score = f"{float(r['rating']):.1f} / 5" if visited and r.get('rating') else '尚未評分'
+                dates = '、'.join(r.get('visit_dates') or ([r['visit_date']] if r.get('visit_date') else [])) or '尚未造訪'
+                cuisine = '、'.join(r.get('categories') or []) or '尚未分類'
+                review = r.get('review') or r.get('wishlist_note') or '尚未填寫心得'
+                popup = (
+                    '<div style="font-family:Arial,sans-serif;padding:12px 10px;width:260px;color:#343a30;line-height:1.8;">'
+                    f'<h3 style="font-size:20px;margin:0 0 16px;line-height:1.4;">🍽 {html.escape(r["name"])}</h3>'
+                    f'<p>⭐ 評分：{score}</p>'
+                    f'<p>狀態：{"已造訪" if visited else "想吃清單"}</p>'
+                    f'<p>料理分類：{html.escape(cuisine)}</p>'
+                    f'<p>用餐日期：{html.escape(dates)}</p>'
+                    f'<p>地址：{html.escape(r.get("address") or "尚未填寫")}</p>'
+                    '<hr style="border:0;border-top:1px solid #e5e2da;margin:16px 0;">'
+                    f'<div style="max-height:180px;overflow:auto;white-space:pre-wrap;">心得：{html.escape(review)}</div>'
+                    f'<a style="display:inline-block;margin-top:16px;color:#657953;" href="{html.escape(maps_url(r), quote=True)}" '
+                    'target="_blank" rel="noopener noreferrer">在 Google Maps 開啟 ↗</a></div>')
                 if r['status'] == 'WISHLIST':
                     color, foreground, label = '#aaa6bc', '#ffffff', '想吃'
                 else:
@@ -336,7 +366,7 @@ try:
                     f'fill="{color}" stroke="white" stroke-width="2"/>'
                     f'<text x="24" y="29" text-anchor="middle" fill="{foreground}" '
                     f'font-family="Arial,sans-serif" font-size="16" font-weight="bold">{label}</text></svg></div>')
-                folium.Marker([r['lat'], r['lng']], popup=popup,
+                folium.Marker([r['lat'], r['lng']], popup=folium.Popup(popup, max_width=320),
                               tooltip=f"{r['name']} · {label}",
                               icon=folium.DivIcon(html=marker_html, icon_size=(48, 60),
                                                   icon_anchor=(24, 59), popup_anchor=(0, -55))).add_to(m)
@@ -344,23 +374,9 @@ try:
             m.fit_bounds([[24.4, 120.5], [25.35, 122.05]])
             st_folium(m, use_container_width=True, height=680, key='footprint_north_map', returned_objects=[])
         else:
-            selected = [r for r in selected if r['status'] == ('VISITED' if page == '美食日記' else 'WISHLIST')]
-            if page == '美食日記':
-                diary_rows = [r for r in rows if r['status'] == 'VISITED']
-                category_counts = {category: sum(category in (r.get('categories') or []) for r in diary_rows)
-                                   for category in sorted(set(CATEGORIES + [tag for r in diary_rows for tag in (r.get('categories') or [])]))}
-                category_options = ['全部'] + [category for category, count in category_counts.items() if count > 0]
-                if st.session_state.get('diary_category_filter') not in category_options:
-                    st.session_state['diary_category_filter'] = '全部'
-                picked_category = st.radio(
-                    '料理分類', category_options, horizontal=True, key='diary_category_filter',
-                    format_func=lambda category: f'全部 ({len(diary_rows)})' if category == '全部'
-                    else f'{category} ({category_counts[category]})')
-                if picked_category != '全部':
-                    selected = [r for r in selected if picked_category in (r.get('categories') or [])]
             if selected:
                 selected = pd.DataFrame(selected).sort_values('rating' if order == '評分高到低' else 'visit_date', ascending=order == '日期舊到新', na_position='last').to_dict('records')
-            st.caption(f'共 {len(selected)} 筆紀錄')
+            st.caption(f'已搜尋到 {len(selected)} 間餐廳' if keyword.strip() else f'共 {len(selected)} 間餐廳')
             columns = st.columns(3)
             for index, r in enumerate(selected):
                 with columns[index % 3], st.container(border=True):
@@ -386,20 +402,14 @@ try:
                         f"推薦你這間：{r['name']}",
                         f"⭐ {r.get('rating') or '想吃'} · {'、'.join(r['categories'])}",
                         (r.get('review') or '')[:200], maps_url(r)]))
-                    st.link_button('💬 LINE 分享', 'https://line.me/R/share?text=' + quote(recommendation, safe=''),
+                    line_share_url = ('https://social-plugins.line.me/lineit/share?url='
+                                      + quote(maps_url(r), safe='') + '&text='
+                                      + quote(recommendation.rsplit('\n', 1)[0], safe=''))
+                    st.link_button('💬 LINE 分享', line_share_url,
                                    use_container_width=True)
                     with st.expander('複製推薦文字'):
                         st.code(recommendation, language=None)
                         st.caption('點文字框右上角的複製圖示，即可貼到 Messenger 或其他聊天。')
-                    with st.expander('進階分享：自訂內容與照片打包'):
-                        include = st.checkbox('附上評分與分類', True, key='include_' + r['id'])
-                        full = st.checkbox('使用完整心得', True, key='full_' + r['id'])
-                        short = st.text_input('精選短評', key='short_' + r['id'])
-                        navigation = st.checkbox('附上導航連結', True, key='nav_' + r['id'])
-                        text = '\n'.join(filter(None, [r['name'], f"⭐ {r.get('rating') or '想吃'} · {'、'.join(r['categories'])}" if include else '', r['review'] if full else short, maps_url(r) if navigation else '']))
-                        st.code(text, language=None)
-                        photos = st.multiselect('精選照片', r['photos'], format_func=lambda p: f"照片 {r['photos'].index(p) + 1}", key='photos_' + r['id'])
-                        if st.button('產生分享包', key='pack_' + r['id']):
-                            st.download_button('下載推薦文案與照片 ZIP', store.package(text, photos), 'food-recommendation.zip', 'application/zip', key='download_' + r['id'])
+
 except Exception as exc:
     st.error(f'操作失敗，請檢查連線與設定：{exc}')
