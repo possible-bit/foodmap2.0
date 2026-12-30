@@ -50,14 +50,18 @@ def place_details(key, place_id):
 
 
 class Store:
-    def __init__(self, client):
+    def __init__(self, client, user_id=None):
         self.client = client
+        self.user_id = user_id
         self.bucket = client.storage.from_('food-photos')
 
     def rows(self):
         result = []
         while True:
-            batch = self.client.table('restaurants').select('*').order('created_at').range(len(result), len(result) + 999).execute().data
+            query = self.client.table('restaurants').select('*')
+            if self.user_id:
+                query = query.eq('owner_id', self.user_id)
+            batch = query.order('created_at').range(len(result), len(result) + 999).execute().data
             result.extend(batch)
             if len(batch) < 1000:
                 return result
@@ -65,9 +69,20 @@ class Store:
     def photo_url(self, path):
         return self.bucket.create_signed_url(path, 3600)['signedURL']
 
-    def save(self, row, uploads):
+    def save(self, row, uploads, google_photo=None):
+        if self.user_id:
+            row['owner_id'] = self.user_id
         added = []
         try:
+            if not uploads and not row.get('photos') and google_photo and google_photo.get('photo_url'):
+                response = requests.get(google_photo['photo_url'], timeout=20)
+                response.raise_for_status()
+                if len(response.content) > 10 * 1024 * 1024:
+                    raise ValueError('Google 照片超過 10 MB')
+                upload = io.BytesIO(response.content)
+                upload.size = len(response.content)
+                uploads = [upload]
+
             for upload in uploads:
                 if upload.size > 10 * 1024 * 1024:
                     raise ValueError('每張照片上限 10 MB')
@@ -76,11 +91,13 @@ class Store:
                     picture.thumbnail((2000, 2000))
                     output = io.BytesIO()
                     picture.save(output, format='JPEG', quality=85)
-                path = f"{row['id']}/{uuid.uuid4()}.jpg"
+                prefix = f'{self.user_id}/' if self.user_id else ''
+                path = f"{prefix}{row['id']}/{uuid.uuid4()}.jpg"
                 self.bucket.upload(path, output.getvalue(), {'content-type': 'image/jpeg'})
                 added.append(path)
             row['photos'] = row.get('photos', []) + added
-            self.client.table('restaurants').upsert(row).execute()
+            payload = {k: v for k, v in row.items() if k != 'google_photo_attributions'}
+            self.client.table('restaurants').upsert(payload).execute()
         except Exception:
             if added:
                 self.bucket.remove(added)

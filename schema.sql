@@ -18,6 +18,7 @@ create table if not exists public.restaurants (
  check (status <> 'VISITED' or (visit_date is not null and rating is not null))
 );
 alter table public.restaurants enable row level security;
+alter table public.restaurants add column if not exists visit_dates jsonb not null default '[]';
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('food-photos','food-photos',false,10485760,array['image/jpeg','image/png','image/webp'])
 on conflict (id) do nothing;
