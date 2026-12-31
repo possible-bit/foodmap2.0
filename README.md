@@ -6,7 +6,7 @@
 
 1. 使用 Python 3.11 或更新版本，建立虛擬環境並執行 `pip install -r requirements.txt`。
 2. 建立 Supabase 專案，在 SQL Editor 執行 [schema.sql](schema.sql)。資料表啟用 RLS，不提供匿名政策；照片 bucket 為私有。
-3. 複製 [.streamlit/secrets.toml.example](.streamlit/secrets.toml.example) 為 `.streamlit/secrets.toml` 並填入設定。service-role 金鑰僅供伺服器使用，切勿提交 GitHub。APP_PASSWORD 應使用長且唯一的密碼。
+3. 複製 [.streamlit/secrets.toml.example](.streamlit/secrets.toml.example) 為 `.streamlit/secrets.toml` 並填入設定。service-role 金鑰僅供伺服器使用，切勿提交 GitHub。
 4. 在 Google Cloud 啟用 Places API (New) 與帳單，建立金鑰並限制只允許 Places API。搜尋僅要求名稱、地址、座標、Place ID、評分；不持久保存 Google 評論、照片或摘要。Google 商家資料的快取及顯示須依 Google 最新條款管理。
 5. 執行 `streamlit run app.py`。
 
